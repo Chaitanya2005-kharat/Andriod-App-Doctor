@@ -1,0 +1,14 @@
+# Environment & secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local database & temporary data
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Android App Doctor</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2.4" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1>Android App Doctor</h1>
+        <p class="subtitle">AI-powered, strictly read-only Android diagnostic assistant</p>
+      </div>
+      <span class="badge badge-readonly">Read-Only Mode</span>
+    </header>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>System Health Check</h2>
+        <button id="refresh-btn" type="button" class="btn-secondary">Refresh Status</button>
+      </div>
+
+      <div id="status-grid" class="status-grid">
+        <div class="status-item">
+          <span class="label">Backend API</span>
+          <span id="backend-status" class="value muted">Checking...</span>
+        </div>
+        <div class="status-item">
+          <span class="label">ADB Client</span>
+          <span id="adb-status" class="value muted">Checking...</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Gemini API Key</span>
+          <span id="gemini-status" class="value muted">Checking...</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Database Path</span>
+          <span id="db-path" class="value muted">-</span>
+        </div>
+      </div>
+
+      <p id="adb-message" class="note"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Logcat Demo Mode</h2>
+          <p class="card-subtitle">Runs 100% locally — no Android phone, ADB, or Gemini API required.</p>
+        </div>
+        <div class="header-actions">
+          <button id="sample-btn" type="button" class="btn-secondary">Load Sample Log</button>
+          <button id="clear-btn" type="button" class="btn-secondary">Clear</button>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <label for="log-input" class="input-label">Paste Android logcat output</label>
+        <textarea
+          id="log-input"
+          class="log-textarea"
+          rows="10"
+          spellcheck="false"
+          placeholder="Paste logcat lines here (e.g. 12-20 12:15:30.123  1234  1234 E AndroidRuntime: FATAL EXCEPTION: main)..."
+        ></textarea>
+      </div>
+
+      <div class="upload-row">
+        <div class="upload-box">
+          <label for="log-file" class="file-label">Or upload a .txt logcat file</label>
+          <div class="file-controls">
+            <input id="log-file" type="file" accept=".txt,text/plain" />
+            <button id="clear-file-btn" type="button" class="btn-link hidden">Remove file</button>
+          </div>
+          <span id="file-info" class="helper-text">Max file size: 2 MB (.txt plain text only). Reports save automatically without raw log contents.</span>
+        </div>
+
+        <button id="analyse-btn" type="button" class="btn-primary">Analyse Logs</button>
+      </div>
+
+      <div id="input-error" class="alert alert-error hidden" role="alert"></div>
+    </section>
+
+    <section id="results-section" class="card hidden">
+      <div class="card-header">
+        <div>
+          <h2>Analysis Results</h2>
+          <p id="results-meta" class="card-subtitle"></p>
+        </div>
+      </div>
+
+      <div id="summary-grid" class="status-grid summary-grid">
+        <div class="status-item">
+          <span class="label">Lines Scanned</span>
+          <span id="sum-lines" class="value">0</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Total Errors</span>
+          <span id="sum-total" class="value">0</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Critical</span>
+          <span id="sum-critical" class="value sev-critical-text">0</span>
+        </div>
+        <div class="status-item">
+          <span class="label">High</span>
+          <span id="sum-high" class="value sev-high-text">0</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Medium</span>
+          <span id="sum-medium" class="value sev-medium-text">0</span>
+        </div>
+      </div>
+
+      <div id="no-errors-banner" class="alert alert-success hidden"></div>
+
+      <div id="errors-toolbar" class="errors-toolbar hidden">
+        <div id="type-pills" class="pill-row"></div>
+        <div class="filter-row" role="group" aria-label="Filter by severity">
+          <button type="button" class="filter-btn active" data-severity="all">All</button>
+          <button type="button" class="filter-btn" data-severity="critical">Critical</button>
+          <button type="button" class="filter-btn" data-severity="high">High</button>
+          <button type="button" class="filter-btn" data-severity="medium">Medium</button>
+        </div>
+      </div>
+
+      <div id="error-list" class="error-list"></div>
+    </section>
+
+    <section id="history-section" class="card">
+      <div class="card-header">
+        <div>
+          <h2>Report History</h2>
+          <p class="card-subtitle">Saved locally in SQLite without raw logcat contents or API keys.</p>
+        </div>
+        <div class="header-actions history-header-actions">
+          <span id="history-total-badge" class="badge badge-count">0 saved</span>
+          <button id="history-refresh-btn" type="button" class="btn-secondary">Refresh</button>
+        </div>
+      </div>
+
+      <div class="history-controls">
+        <div class="history-search-wrap">
+          <input
+            id="history-search"
+            type="search"
+            class="control-input"
+            placeholder="Search filename, error type, summary, or report ID..."
+            aria-label="Search diagnostic reports"
+          />
+          <button id="history-search-btn" type="button" class="btn-secondary">Search</button>
+        </div>
+
+        <select id="history-severity" class="control-select" aria-label="Filter reports by severity">
+          <option value="all">All severities</option>
+          <option value="critical">Has Critical</option>
+          <option value="high">Has High</option>
+          <option value="medium">Has Medium</option>
+          <option value="none">No errors</option>
+        </select>
+      </div>
+
+      <div id="history-error" class="alert alert-error hidden" role="alert"></div>
+      <div id="history-feedback" class="alert alert-success hidden" role="status"></div>
+
+      <div id="history-empty" class="empty-state hidden">
+        No diagnostic reports found yet. Run an analysis above to save your first report.
+      </div>
+
+      <div id="history-table-wrap" class="table-wrap hidden">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Date &amp; Time</th>
+              <th>Source / File</th>
+              <th>Errors</th>
+              <th>C / H / M</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="history-pagination" class="pagination-bar hidden">
+        <span id="history-page-info" class="helper-text">Showing 0 of 0</span>
+        <div class="pagination-actions">
+          <button id="history-prev-btn" type="button" class="btn-secondary btn-sm">Previous</button>
+          <span id="history-page-label" class="helper-text">Page 1 of 1</span>
+          <button id="history-next-btn" type="button" class="btn-secondary btn-sm">Next</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card muted-card">
+      <h2>Planned Features (Next Phases)</h2>
+      <ul>
+        <li>Read-only device &amp; installed app browser (via ADB)</li>
+      </ul>
+    </section>
+  </main>
+
+  <div id="report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title">Report Details</h2>
+          <p id="modal-meta" class="card-subtitle"></p>
+        </div>
+        <button id="modal-close-btn" type="button" class="btn-secondary btn-sm">Close</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="modal-error" class="alert alert-error hidden" role="alert"></div>
+
+        <div id="modal-content" class="hidden">
+          <div class="status-grid summary-grid">
+            <div class="status-item">
+              <span class="label">Lines Scanned</span>
+              <span id="modal-lines" class="value">0</span>
+            </div>
+            <div class="status-item">
+              <span class="label">Total Errors</span>
+              <span id="modal-total" class="value">0</span>
+            </div>
+            <div class="status-item">
+              <span class="label">Critical</span>
+              <span id="modal-critical" class="value sev-critical-text">0</span>
+            </div>
+            <div class="status-item">
+              <span class="label">High</span>
+              <span id="modal-high" class="value sev-high-text">0</span>
+            </div>
+            <div class="status-item">
+              <span class="label">Medium</span>
+              <span id="modal-medium" class="value sev-medium-text">0</span>
+            </div>
+          </div>
+
+          <div id="modal-summary-box" class="summary-callout"></div>
+
+          <section class="ai-panel" aria-label="Gemini AI Diagnosis">
+            <div class="ai-panel-header">
+              <div>
+                <h3>AI Diagnosis (Gemini)</h3>
+                <p class="ai-privacy-note">
+                  Only redacted error summaries and stack frames are sent when you click Explain with AI.
+                </p>
+              </div>
+              <button id="modal-ai-btn" type="button" class="btn-primary btn-sm">
+                Explain with AI
+              </button>
+            </div>
+
+            <div id="ai-loading" class="ai-loading hidden" role="status">
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Asking Gemini for a plain-English diagnosis...</span>
+            </div>
+            <div id="ai-error" class="alert alert-error hidden" role="alert"></div>
+            <div id="ai-success" class="alert alert-success hidden" role="status"></div>
+            <div id="ai-results" class="hidden">
+              <p id="ai-meta" class="ai-meta"></p>
+              <div id="ai-overall-summary" class="ai-overall-box"></div>
+              <div id="ai-diagnosis-list" class="ai-diagnosis-list"></div>
+            </div>
+          </section>
+
+          <h3 class="modal-section-title">Detected Errors</h3>
+          <div id="modal-no-errors" class="alert alert-success hidden"></div>
+          <div id="modal-error-list" class="error-list"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="modal-export-btn" type="button" class="btn-secondary">Export JSON</button>
+        <button id="modal-delete-btn" type="button" class="btn-danger">Delete Report</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=2.4"></script>
+</body>
+</html>
